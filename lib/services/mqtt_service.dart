@@ -22,7 +22,8 @@ class MqttService {
 
   MqttService() {
     if (kIsWeb) {
-      client = MqttBrowserClient(serverUri, clientId);
+      client = MqttBrowserClient('wss://broker.emqx.io', clientId);
+      client.port = 8084;
     } else {
       client = MqttServerClient(serverUri, clientId);
       (client as MqttServerClient).useWebSocket = true;
