@@ -22,15 +22,15 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
 
-  void _sendMessage(ChatProvider provider) {
+  void _sendMessage(ChatProvider provider) async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
     if (widget.isGroup) {
-      provider.sendGroupMessage(text);
+      await provider.sendGroupMessage(text);
     } else {
       if (widget.targetUserId != null) {
-        provider.sendDirectMessage(widget.targetUserId!, text);
+        await provider.sendDirectMessage(widget.targetUserId!, text);
       }
     }
 
@@ -68,7 +68,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         decoration: BoxDecoration(
-                          color: isMe ? Colors.blue : Colors.grey[300],
+                          color: isMe
+                            ? Theme.of(context).primaryColor
+                            : Theme.of(context).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Column(
@@ -78,16 +80,18 @@ class _ChatScreenState extends State<ChatScreen> {
                             if (!isMe && widget.isGroup)
                               Text(
                                 msg.senderName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
-                                  color: Colors.black54,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             Text(
                               msg.text,
                               style: TextStyle(
-                                color: isMe ? Colors.white : Colors.black87,
+                                color: isMe
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ],
@@ -99,7 +103,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               Container(
                 padding: const EdgeInsets.all(8),
-                color: Colors.grey[200],
+                color: Theme.of(context).colorScheme.surfaceContainer,
                 child: Row(
                   children: [
                     Expanded(
@@ -113,7 +117,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.send, color: Colors.blue),
+                      icon: Icon(Icons.send, color: Theme.of(context).primaryColor),
                       onPressed: () => _sendMessage(provider),
                     ),
                   ],

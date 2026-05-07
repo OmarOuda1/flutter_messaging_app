@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/chat_provider.dart';
 import 'chat_screen.dart';
 import 'login_screen.dart';
+import 'settings_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -15,6 +16,15 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('Hi, ${provider.username}'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
@@ -31,9 +41,9 @@ class DashboardScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Colors.blue,
-              child: Icon(Icons.group, color: Colors.white),
+            leading: CircleAvatar(
+              backgroundColor: Theme.of(context).primaryColor,
+              child: const Icon(Icons.group, color: Colors.white),
             ),
             title: const Text('Group Chat'),
             subtitle: const Text('Chat with everyone on the network'),
@@ -53,13 +63,13 @@ class DashboardScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: Text(
-              'Online Users',
+              'Other Users',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),
           Expanded(
             child: provider.users.isEmpty
-                ? const Center(child: Text('No other users online right now.'))
+                ? const Center(child: Text('No other users found.'))
                 : ListView.builder(
                     itemCount: provider.users.length,
                     itemBuilder: (context, index) {
@@ -70,7 +80,6 @@ class DashboardScreen extends StatelessWidget {
                           child: Text(user.name[0].toUpperCase(), style: const TextStyle(color: Colors.white)),
                         ),
                         title: Text(user.name),
-                        subtitle: const Text('Online'),
                         onTap: () {
                           Navigator.push(
                             context,

@@ -1,102 +1,96 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+import 'dart:convert';
 import '../models/models.dart';
-import '../services/mqtt_service.dart';
 
 class ChatProvider with ChangeNotifier {
-  final MqttService _mqttService = MqttService();
-
   String? _username;
+  String? _myId;
   bool _isConnected = false;
 
-  // List of discovered users
-  final List<User> _users = [];
+  // List of all registered users locally
+  List<User> _users = [];
 
   // Group chat messages
-  final List<Message> _groupMessages = [];
+  List<Message> _groupMessages = [];
 
-  // 1-to-1 messages mapped by the OTHER user's ID
-  final Map<String, List<Message>> _directMessages = {};
+  // All direct messages. We filter them based on the current user.
+  List<Message> _allDirectMessages = [];
 
   String? get username => _username;
-  String get myId => _mqttService.clientId;
+  String? get myId => _myId;
   bool get isConnected => _isConnected;
-  List<User> get users => List.unmodifiable(_users);
+
+  // Exclude current user from the list
+  List<User> get users => _users.where((u) => u.id != _myId).toList();
   List<Message> get groupMessages => List.unmodifiable(_groupMessages);
 
-  List<Message> getDirectMessages(String userId) {
-    return _directMessages[userId] ?? [];
+  List<Message> getDirectMessages(String otherUserId) {
+    if (_myId == null) return [];
+
+    // Return messages where either:
+    // - sender is me, target is other
+    // - sender is other, target is me
+    return _allDirectMessages.where((msg) {
+      return (msg.senderId == _myId && msg.targetId == otherUserId) ||
+             (msg.senderId == otherUserId && msg.targetId == _myId);
+    }).toList();
   }
 
-  ChatProvider() {
-    _mqttService.onUserDiscovered = _onUserDiscovered;
-    _mqttService.onUserDisconnected = _onUserDisconnected;
-    _mqttService.onMessageReceived = _onMessageReceived;
+  Future<void> init() async {
+    await _loadData();
   }
 
   Future<bool> login(String username) async {
-    _username = username;
-    final success = await _mqttService.connect(username);
-    if (success) {
-      _isConnected = true;
-      notifyListeners();
-      // Ask who is currently online
-      _mqttService.requestPresence();
+    await _loadData();
+
+    // Check if user already exists
+    User? existingUser;
+    try {
+      existingUser = _users.firstWhere((u) => u.name == username);
+    } catch (e) {
+      existingUser = null;
     }
-    return success;
-  }
 
-  void _onUserDiscovered(User user) {
-    if (!_users.contains(user)) {
-      _users.add(user);
-      notifyListeners();
-    }
-  }
-
-  void _onUserDisconnected(String userId) {
-    _users.removeWhere((u) => u.id == userId);
-    notifyListeners();
-  }
-
-  void _onMessageReceived(Message msg) {
-    if (msg.isGroup) {
-      _groupMessages.add(msg);
+    if (existingUser != null) {
+      _myId = existingUser.id;
     } else {
-      // It's a direct message sent to me
-      // Group it by the sender's ID
-      final senderId = msg.senderId;
-      if (!_directMessages.containsKey(senderId)) {
-        _directMessages[senderId] = [];
-      }
-      _directMessages[senderId]!.add(msg);
+      // Create new user
+      _myId = const Uuid().v4();
+      final newUser = User(id: _myId!, name: username);
+      _users.add(newUser);
+      await _saveUsers();
     }
+
+    _username = username;
+    _isConnected = true;
     notifyListeners();
+    return true;
   }
 
-  void sendGroupMessage(String text) {
-    if (!_isConnected || _username == null) return;
+  Future<void> sendGroupMessage(String text) async {
+    if (!_isConnected || _username == null || _myId == null) return;
 
-    // Optimistically add to UI
     final msg = Message(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      senderId: myId,
+      id: const Uuid().v4(),
+      senderId: _myId!,
       senderName: _username!,
       text: text,
       timestamp: DateTime.now(),
       isGroup: true,
     );
     _groupMessages.add(msg);
+    await _saveGroupMessages();
     notifyListeners();
-
-    _mqttService.sendGroupMessage(text);
   }
 
-  void sendDirectMessage(String targetId, String text) {
-    if (!_isConnected || _username == null) return;
+  Future<void> sendDirectMessage(String targetId, String text) async {
+    if (!_isConnected || _username == null || _myId == null) return;
 
-    // Optimistically add to UI
     final msg = Message(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      senderId: myId,
+      id: const Uuid().v4(),
+      senderId: _myId!,
       senderName: _username!,
       text: text,
       timestamp: DateTime.now(),
@@ -104,22 +98,63 @@ class ChatProvider with ChangeNotifier {
       targetId: targetId,
     );
 
-    if (!_directMessages.containsKey(targetId)) {
-      _directMessages[targetId] = [];
-    }
-    _directMessages[targetId]!.add(msg);
+    _allDirectMessages.add(msg);
+    await _saveDirectMessages();
     notifyListeners();
-
-    _mqttService.sendDirectMessage(targetId, text);
   }
 
   void logout() {
-    _mqttService.disconnect();
     _username = null;
+    _myId = null;
     _isConnected = false;
-    _users.clear();
-    _groupMessages.clear();
-    _directMessages.clear();
     notifyListeners();
+  }
+
+  // --- Local Storage Methods ---
+
+  Future<void> _loadData() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final usersStr = prefs.getString('users');
+    if (usersStr != null) {
+      final List<dynamic> jsonList = jsonDecode(usersStr);
+      _users = jsonList.map((e) => User.fromJson(e)).toList();
+    } else {
+      _users = [];
+    }
+
+    final groupStr = prefs.getString('group_messages');
+    if (groupStr != null) {
+      final List<dynamic> jsonList = jsonDecode(groupStr);
+      _groupMessages = jsonList.map((e) => Message.fromJson(e)).toList();
+    } else {
+      _groupMessages = [];
+    }
+
+    final directStr = prefs.getString('direct_messages');
+    if (directStr != null) {
+      final List<dynamic> jsonList = jsonDecode(directStr);
+      _allDirectMessages = jsonList.map((e) => Message.fromJson(e)).toList();
+    } else {
+      _allDirectMessages = [];
+    }
+  }
+
+  Future<void> _saveUsers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonList = _users.map((e) => e.toJson()).toList();
+    await prefs.setString('users', jsonEncode(jsonList));
+  }
+
+  Future<void> _saveGroupMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonList = _groupMessages.map((e) => e.toJson()).toList();
+    await prefs.setString('group_messages', jsonEncode(jsonList));
+  }
+
+  Future<void> _saveDirectMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonList = _allDirectMessages.map((e) => e.toJson()).toList();
+    await prefs.setString('direct_messages', jsonEncode(jsonList));
   }
 }
