@@ -14,6 +14,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   bool _isLoading = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Initialize provider when app starts
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<ChatProvider>(context, listen: false).init();
+    });
+  }
+
   void _login() async {
     final username = _usernameController.text.trim();
     if (username.isEmpty) return;
@@ -21,18 +30,14 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     final provider = Provider.of<ChatProvider>(context, listen: false);
-    final success = await provider.login(username);
+    await provider.login(username);
 
     setState(() => _isLoading = false);
 
-    if (success && mounted) {
+    if (mounted) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to connect to broker')),
       );
     }
   }
@@ -47,7 +52,11 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.chat_bubble_outline, size: 80, color: Colors.blue),
+              Icon(
+                Icons.chat_bubble_outline,
+                size: 80,
+                color: Theme.of(context).primaryColor,
+              ),
               const SizedBox(height: 32),
               TextField(
                 controller: _usernameController,
@@ -62,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? const CircularProgressIndicator()
                   : ElevatedButton(
                       onPressed: _login,
-                      child: const Text('Join Network'),
+                      child: const Text('Sign In / Register'),
                     ),
             ],
           ),
